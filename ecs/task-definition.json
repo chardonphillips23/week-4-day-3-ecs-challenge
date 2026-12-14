@@ -1,0 +1,30 @@
+{
+  "family": "chardon-flask-backend-task",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "512",
+  "memory": "1024",
+  "runtimePlatform": { "operatingSystemFamily": "LINUX", "cpuArchitecture": "X86_64" },
+  "executionRoleArn": "arn:aws:iam::388691194728:role/ecsTaskExecutionRole",
+  "containerDefinitions": [
+    {
+      "name": "flask-backend",
+      "image": "docker.io/cjphillips/voice-generator-backend:v1",
+      "essential": true,
+      "portMappings": [{ "containerPort": 5000, "protocol": "tcp", "appProtocol": "http", "name": "flask-5000" }],
+      "environment": [{ "name": "AWS_DEFAULT_REGION", "value": "us-east-1" }],
+      "healthCheck": {
+        "command": ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/health')\" || exit 1"],
+        "interval": 30, "timeout": 5, "retries": 3, "startPeriod": 10
+      },
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/chardon-flask-backend",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "flask"
+        }
+      }
+    }
+  ]
+}

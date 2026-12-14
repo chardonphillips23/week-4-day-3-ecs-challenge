@@ -1,0 +1,131 @@
+# Week 4 Day 3 ECS challenge – AWS CLI log (us-east-1)
+===== 2026-12-14T21:31:52Z =====
+$ aws iam create-role --role-name chardon-flask-polly-task-role --assume-role-policy-document file://task-role-trust.json --tags Key=Owner,Value=chardon Key=Project,Value=w4d3-ecs-challenge --query Role.Arn --output text
+
+aws: [ERROR]: An error occurred (AccessDenied) when calling the CreateRole operation: User: arn:aws:iam::388691194728:user/cphillips is not authorized to perform: iam:CreateRole on resource: arn:aws:iam::388691194728:role/chardon-flask-polly-task-role because no identity-based policy allows the iam:CreateRole action. Go to https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/authorization-details/8gj4udgjixxvx5ck5bb4uqa29 for complete details, or call the GetRequestAuthorizationDetails API with the following authorization id: 8gj4udgjixxvx5ck5bb4uqa29
+[exit 254]
+
+===== 2026-12-14T21:31:54Z =====
+$ aws iam put-role-policy --role-name chardon-flask-polly-task-role --policy-name polly-synthesize --policy-document file://task-role-polly-policy.json
+
+aws: [ERROR]: An error occurred (NoSuchEntity) when calling the PutRolePolicy operation: The role with name chardon-flask-polly-task-role cannot be found.
+[exit 254]
+
+===== 2026-12-14T21:31:55Z =====
+$ aws logs create-log-group --log-group-name /ecs/chardon-flask-backend
+[exit 0]
+
+===== 2026-12-14T21:31:57Z =====
+$ aws ecs create-cluster --cluster-name chardon-flask-backend-cluster --capacity-providers FARGATE --tags key=Owner,value=chardon --query cluster.[clusterName,status] --output text
+chardon-flask-backend-cluster	ACTIVE
+[exit 0]
+
+===== 2026-12-14T21:32:33Z =====
+$ aws ecs register-task-definition --cli-input-json file://task-definition.json --query taskDefinition.[taskDefinitionArn,status] --output text
+arn:aws:ecs:us-east-1:388691194728:task-definition/chardon-flask-backend-task:1	ACTIVE
+[exit 0]
+
+$ aws ec2 create-security-group --group-name chardon-ecs-flask-backend-sg --vpc-id vpc-087ca062ead18dc4c  -> sg-06e8c399734bc54e6
+
+===== 2026-12-14T21:32:36Z =====
+$ aws ec2 authorize-security-group-ingress --group-id sg-06e8c399734bc54e6 --protocol tcp --port 5000 --cidr 0.0.0.0/0 --query SecurityGroupRules[].[GroupId,IpProtocol,FromPort,CidrIpv4] --output text
+sg-06e8c399734bc54e6	tcp	5000	0.0.0.0/0
+[exit 0]
+
+===== 2026-12-14T21:32:40Z =====
+$ aws ecs create-service --cluster chardon-flask-backend-cluster --service-name chardon-flask-backend-service --task-definition chardon-flask-backend-task --desired-count 1 --launch-type FARGATE --network-configuration awsvpcConfiguration={subnets=[subnet-0562536a500d0b1a9,subnet-08d934d500c30f9dd,subnet-07f0e589d30aa953c,subnet-0db3302bd33eda479,subnet-002827af9379deb64,subnet-0256a890a183bdf5a],securityGroups=[sg-06e8c399734bc54e6],assignPublicIp=ENABLED} --query service.[serviceName,status,desiredCount] --output text
+chardon-flask-backend-service	ACTIVE	1
+[exit 0]
+
+===== 2026-12-14T21:33:24Z =====
+$ aws ecs describe-services --cluster chardon-flask-backend-cluster --services chardon-flask-backend-service --query services[0].{status:status,running:runningCount,desired:desiredCount,taskDef:taskDefinition} --output table
+------------------------------------------------------------------------------------------------
+|                                       DescribeServices                                       |
++---------+------------------------------------------------------------------------------------+
+|  desired|  1                                                                                 |
+|  running|  1                                                                                 |
+|  status |  ACTIVE                                                                            |
+|  taskDef|  arn:aws:ecs:us-east-1:388691194728:task-definition/chardon-flask-backend-task:1   |
++---------+------------------------------------------------------------------------------------+
+[exit 0]
+
+===== 2026-12-14T21:33:27Z =====
+$ aws ecs describe-tasks --cluster chardon-flask-backend-cluster --tasks arn:aws:ecs:us-east-1:388691194728:task/chardon-flask-backend-cluster/26306eb3ed0c4bd6976527e78ffef1a2 --query tasks[0].{task:taskArn,last:lastStatus,health:healthStatus,eni:attachments[0].details[?name==`networkInterfaceId`]|[0].value} --output table
+----------------------------------------------------------------------------------------------------------------------
+|                                                    DescribeTasks                                                   |
++--------+-----------------------------------------------------------------------------------------------------------+
+|  eni   |  eni-089b91c0a4f9a3977                                                                                    |
+|  health|  HEALTHY                                                                                                  |
+|  last  |  RUNNING                                                                                                  |
+|  task  |  arn:aws:ecs:us-east-1:388691194728:task/chardon-flask-backend-cluster/26306eb3ed0c4bd6976527e78ffef1a2   |
++--------+-----------------------------------------------------------------------------------------------------------+
+[exit 0]
+
+$ aws ec2 describe-network-interfaces --network-interface-ids eni-089b91c0a4f9a3977  -> PublicIp 44.204.27.106
+
+===== 2026-12-14T21:33:31Z =====
+$ curl -s -w 
+HTTP %{http_code}
+ http://44.204.27.106:5000/health
+{"host":"ip-172-31-89-126.ec2.internal","service":"flask-polly-api","status":"healthy"}
+
+HTTP 200
+[exit 0]
+
+===== 2026-12-14T21:33:32Z =====
+$ curl -s -w 
+HTTP %{http_code}
+ http://44.204.27.106:5000/api/voices
+{"voices":["Joanna","Matthew","Amy","Brian","Emma","Justin"]}
+
+HTTP 200
+[exit 0]
+
+===== 2026-12-14T21:33:32Z =====
+$ curl -s -w 
+HTTP %{http_code}
+ -X POST http://44.204.27.106:5000/api/generate -H Content-Type: application/json -d {"text": "Hello from ECS deployed Flask backend", "voiceId": "Joanna"}
+{"error":"Polly request failed: NoCredentialsError"}
+
+HTTP 502
+[exit 0]
+
+## Step 3.6 – container recovery test
+===== 2026-12-14T21:33:44Z =====
+$ aws ecs stop-task --cluster chardon-flask-backend-cluster --task arn:aws:ecs:us-east-1:388691194728:task/chardon-flask-backend-cluster/26306eb3ed0c4bd6976527e78ffef1a2 --reason W4D3 recovery test --query task.[taskArn,desiredStatus] --output text
+arn:aws:ecs:us-east-1:388691194728:task/chardon-flask-backend-cluster/26306eb3ed0c4bd6976527e78ffef1a2	STOPPED
+[exit 0]
+
+Replacement task appeared after ~24s: arn:aws:ecs:us-east-1:388691194728:task/chardon-flask-backend-cluster/045f7c492c424b35ad11d8918f108448
+===== 2026-12-14T21:34:53Z =====
+$ aws ecs describe-tasks --cluster chardon-flask-backend-cluster --tasks arn:aws:ecs:us-east-1:388691194728:task/chardon-flask-backend-cluster/26306eb3ed0c4bd6976527e78ffef1a2 arn:aws:ecs:us-east-1:388691194728:task/chardon-flask-backend-cluster/045f7c492c424b35ad11d8918f108448 --query tasks[].{task:taskArn,last:lastStatus,stoppedReason:stoppedReason,started:startedAt} --output table
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+|                                                                                 DescribeTasks                                                                                 |
++---------+-----------------------------------+---------------------+-----------------------------------------------------------------------------------------------------------+
+|  last   |              started              |    stoppedReason    |                                                   task                                                    |
++---------+-----------------------------------+---------------------+-----------------------------------------------------------------------------------------------------------+
+|  STOPPED|  2026-12-15T00:33:14.088000+03:00 |  W4D3 recovery test |  arn:aws:ecs:us-east-1:388691194728:task/chardon-flask-backend-cluster/26306eb3ed0c4bd6976527e78ffef1a2   |
+|  RUNNING|  2026-12-15T00:34:37.114000+03:00 |  None               |  arn:aws:ecs:us-east-1:388691194728:task/chardon-flask-backend-cluster/045f7c492c424b35ad11d8918f108448   |
++---------+-----------------------------------+---------------------+-----------------------------------------------------------------------------------------------------------+
+[exit 0]
+
+===== 2026-12-14T21:34:54Z =====
+$ aws ecs describe-services --cluster chardon-flask-backend-cluster --services chardon-flask-backend-service --query services[0].events[:6].[createdAt,message] --output text
+2026-12-15T00:34:44.920000+03:00	(service chardon-flask-backend-service) has reached a steady state.
+2026-12-15T00:34:16.712000+03:00	(service chardon-flask-backend-service) has started 1 tasks: (task 045f7c492c424b35ad11d8918f108448).
+2026-12-15T00:33:45.523000+03:00	(service chardon-flask-backend-service) has reached a steady state.
+2026-12-15T00:33:45.522000+03:00	(service chardon-flask-backend-service) (deployment ecs-svc/2056897100614236155) deployment completed.
+2026-12-15T00:32:55.033000+03:00	(service chardon-flask-backend-service) has started 1 tasks: (task 26306eb3ed0c4bd6976527e78ffef1a2).
+[exit 0]
+
+New public IP: 54.204.88.190 (the IP changes on replacement – an ALB would give a stable DNS name)
+
+===== 2026-12-14T21:35:09Z =====
+$ curl -s -w 
+HTTP %{http_code}
+ http://54.204.88.190:5000/health
+{"host":"ip-172-31-23-94.ec2.internal","service":"flask-polly-api","status":"healthy"}
+
+HTTP 200
+[exit 0]
+
