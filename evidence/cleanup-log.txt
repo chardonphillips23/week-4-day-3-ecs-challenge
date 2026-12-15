@@ -1,0 +1,42 @@
+# Week 4 Day 3 ECS cleanup (after screenshots)
+===== 2026-12-15T03:32:38Z =====
+$ aws ecs update-service --cluster chardon-flask-backend-cluster --service chardon-flask-backend-service --desired-count 0 --query service.desiredCount --output text
+0
+[exit 0]
+
+===== 2026-12-15T03:32:39Z =====
+$ aws ecs delete-service --cluster chardon-flask-backend-cluster --service chardon-flask-backend-service --force --query service.status --output text
+DRAINING
+[exit 0]
+
+===== 2026-12-15T03:32:39Z =====
+$ aws ecs wait services-inactive --cluster chardon-flask-backend-cluster --services chardon-flask-backend-service
+[exit 0]
+
+===== 2026-12-15T03:34:27Z =====
+$ aws ecs deregister-task-definition --task-definition chardon-flask-backend-task:1 --query taskDefinition.status --output text
+INACTIVE
+[exit 0]
+
+===== 2026-12-15T03:34:28Z =====
+$ aws ecs delete-cluster --cluster chardon-flask-backend-cluster --query cluster.status --output text
+INACTIVE
+[exit 0]
+
+===== 2026-12-15T03:35:59Z =====
+$ aws ec2 delete-security-group --group-id sg-06e8c399734bc54e6
+{
+    "Return": true,
+    "GroupId": "sg-06e8c399734bc54e6"
+}
+[exit 0]
+
+===== 2026-12-15T03:36:00Z =====
+$ aws logs delete-log-group --log-group-name /ecs/chardon-flask-backend
+[exit 0]
+
+===== 2026-12-15T03:36:01Z =====
+$ aws ecs list-clusters --query clusterArns[?contains(@,'chardon')] --output text
+[exit 0]
+
+TEARDOWN-ECS-DONE
